@@ -111,7 +111,7 @@ MonoBehaviour:
       waterChange: 20
       foodChange: 0
       healthChange: 0
-    - sprite: {fileID: 10913, guid: 0000000000000000f000000000000000, type: 0}
+    - sprite: {fileID: 21300000, guid: 5236ffd805fb346468baa361ed2a34bf, type: 3}
       waterChange: 40
       foodChange: 0
       healthChange: 0

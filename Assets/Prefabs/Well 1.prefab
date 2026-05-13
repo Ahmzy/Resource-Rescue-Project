@@ -104,8 +104,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6d1ac86362954ce4c9b792cdb99b38e5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BuildableObject
-  buildID: hospital
   buildData:
-    waterChange: -10
-    foodChange: -10
-    healthChange: 20
+    buildID: 
+    levels:
+    - sprite: {fileID: 21300000, guid: 9240c0d9b66ee0a49b64703f27c5fc8b, type: 3}
+      waterChange: -10
+      foodChange: -10
+      healthChange: 20
+    - sprite: {fileID: -8865528638206116976, guid: 8c3b998d713b0dd4c849350eab43781e, type: 3}
+      waterChange: 0
+      foodChange: 0
+      healthChange: 0
+  currentLevel: 0
+  spriteRenderer: {fileID: 0}

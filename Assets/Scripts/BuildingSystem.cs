@@ -14,7 +14,7 @@ public class BuildingSystem : MonoBehaviour
     public List<GameObject> prefabs = new List<GameObject>();
     public GameObject currentPrefab;
 
-    [Header("UI Buttons (match prefab index order)")]
+    [Header("UI Buttons")]
     public List<Button> buildButtons;
 
     [Header("Preview Colors")]
@@ -23,14 +23,20 @@ public class BuildingSystem : MonoBehaviour
 
     private GameObject previewObject;
 
-    private HashSet<GameObject> placedPrefabs = new HashSet<GameObject>();
+    // PREFAB -> PLACED INSTANCE
+    private Dictionary<GameObject, GameObject> placedBuildings =
+        new Dictionary<GameObject, GameObject>();
 
     void Update()
     {
-        if (currentPrefab == null) return;
+        if (currentPrefab == null)
+            return;
 
         Vector3 mousePos = Mouse.current.position.ReadValue();
-        Vector3 worldPos = Camera.main.ScreenToWorldPoint(mousePos);
+
+        Vector3 worldPos =
+            Camera.main.ScreenToWorldPoint(mousePos);
+
         worldPos.z = 0;
 
         Vector3Int origin = GetOrigin(worldPos);
@@ -49,10 +55,13 @@ public class BuildingSystem : MonoBehaviour
 
     void Place(Vector3Int origin)
     {
-        if (currentPrefab == null) return;
-        if (!CanPlace(origin)) return;
+        if (currentPrefab == null)
+            return;
 
-        if (placedPrefabs.Contains(currentPrefab))
+        if (!CanPlace(origin))
+            return;
+
+        if (placedBuildings.ContainsKey(currentPrefab))
         {
             Debug.Log("Already placed.");
             return;
@@ -60,13 +69,31 @@ public class BuildingSystem : MonoBehaviour
 
         Vector3 spawnPos = GetWorldPosition(origin);
 
-        Instantiate(currentPrefab, spawnPos, Quaternion.identity);
+        GameObject placed =
+            Instantiate(currentPrefab, spawnPos, Quaternion.identity);
 
-        placedPrefabs.Add(currentPrefab);
+        placedBuildings[currentPrefab] = placed;
+
+        // ---------------- APPLY LEVEL 0 RESOURCES ----------------
+
+        BuildableObject buildable =
+            placed.GetComponent<BuildableObject>();
+
+        if (buildable != null &&
+            buildable.buildData.levels.Length > 0)
+        {
+            BuildLevel level =
+                buildable.buildData.levels[0];
+
+            ResourceManager.AddWaterGlobal(level.waterChange);
+            ResourceManager.AddFoodGlobal(level.foodChange);
+            ResourceManager.AddHealthGlobal(level.healthChange);
+        }
 
         MarkOccupied(origin);
 
         // ---------------- AUTO DESELECT ----------------
+
         currentPrefab = null;
 
         if (previewObject != null)
@@ -76,34 +103,82 @@ public class BuildingSystem : MonoBehaviour
         }
     }
 
-    // ---------------- SELECTION FROM UI ----------------
+    // ---------------- UI SELECTION ----------------
 
     public void SelectPrefab(int index)
     {
-        if (index < 0 || index >= prefabs.Count) return;
+        if (index < 0 || index >= prefabs.Count)
+            return;
 
         GameObject prefab = prefabs[index];
 
-        // ❌ block selection if already placed
-        if (placedPrefabs.Contains(prefab))
+        // ALREADY PLACED -> UPGRADE
+        if (placedBuildings.ContainsKey(prefab))
         {
-            Debug.Log("Already placed — button disabled.");
+            UpgradeBuilding(prefab);
             return;
         }
 
         currentPrefab = prefab;
+
+        if (previewObject != null)
+        {
+            Destroy(previewObject);
+            previewObject = null;
+        }
     }
 
-    // ---------------- OPTIONAL: CALL THIS AFTER PLACE ----------------
+    // ---------------- UPGRADE ----------------
 
-    void DisableButton(GameObject prefab)
+    void UpgradeBuilding(GameObject prefab)
     {
-        int index = prefabs.IndexOf(prefab);
+        GameObject placed = placedBuildings[prefab];
 
-        if (index >= 0 && index < buildButtons.Count)
+        BuildableObject buildable =
+            placed.GetComponent<BuildableObject>();
+
+        if (buildable == null)
+            return;
+
+        int nextLevel =
+            buildable.currentLevel + 1;
+
+        if (nextLevel >= buildable.buildData.levels.Length)
         {
-            buildButtons[index].interactable = false;
+            Debug.Log("Max level reached.");
+            return;
         }
+
+        BuildLevel next =
+            buildable.buildData.levels[nextLevel];
+
+        // ---------------- RESOURCE CHECK ----------------
+
+        if (!ResourceManager.CanAfford(
+            next.waterChange,
+            next.foodChange,
+            next.healthChange))
+        {
+            Debug.Log("Not enough resources.");
+            return;
+        }
+
+        buildable.currentLevel = nextLevel;
+
+        // ---------------- APPLY RESOURCES ----------------
+
+        ResourceManager.AddWaterGlobal(next.waterChange);
+        ResourceManager.AddFoodGlobal(next.foodChange);
+        ResourceManager.AddHealthGlobal(next.healthChange);
+
+        // ---------------- UPDATE SPRITE ----------------
+
+        if (buildable.spriteRenderer != null)
+        {
+            buildable.spriteRenderer.sprite = next.sprite;
+        }
+
+        Debug.Log(prefab.name + " upgraded to level " + nextLevel);
     }
 
     // ---------------- VALIDATION ----------------
@@ -122,14 +197,18 @@ public class BuildingSystem : MonoBehaviour
         return true;
     }
 
-    // ---------------- OCCUPY GRID ----------------
+    // ---------------- OCCUPY ----------------
 
     void MarkOccupied(Vector3Int origin)
     {
         foreach (Vector3Int cell in GetCells(origin))
         {
-            Tile blocker = ScriptableObject.CreateInstance<Tile>();
-            blocker.color = new Color(0, 0, 0, 0);
+            Tile blocker =
+                ScriptableObject.CreateInstance<Tile>();
+
+            blocker.color =
+                new Color(0, 0, 0, 0);
+
             buildTilemap.SetTile(cell, blocker);
         }
     }
@@ -143,6 +222,7 @@ public class BuildingSystem : MonoBehaviour
         if (previewObject == null)
         {
             previewObject = Instantiate(currentPrefab);
+
             previewObject.name = "Preview";
         }
 
@@ -150,7 +230,8 @@ public class BuildingSystem : MonoBehaviour
 
         foreach (var sr in previewObject.GetComponentsInChildren<SpriteRenderer>())
         {
-            sr.color = valid ? validColor : invalidColor;
+            sr.color =
+                valid ? validColor : invalidColor;
         }
     }
 
@@ -174,8 +255,13 @@ public class BuildingSystem : MonoBehaviour
 
     Vector3 GetWorldPosition(Vector3Int origin)
     {
-        Vector3 a = groundTilemap.GetCellCenterWorld(origin);
-        Vector3 b = groundTilemap.GetCellCenterWorld(origin + new Vector3Int(1, 1, 0));
+        Vector3 a =
+            groundTilemap.GetCellCenterWorld(origin);
+
+        Vector3 b =
+            groundTilemap.GetCellCenterWorld(
+                origin + new Vector3Int(1, 1, 0));
+
         return (a + b) * 0.5f;
     }
 }

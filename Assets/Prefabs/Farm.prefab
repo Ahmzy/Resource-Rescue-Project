@@ -104,8 +104,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6d1ac86362954ce4c9b792cdb99b38e5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BuildableObject
-  buildID: farm
   buildData:
-    waterChange: -10
-    foodChange: 20
-    healthChange: 5
+    buildID: Farm
+    levels:
+    - sprite: {fileID: 21300000, guid: 2c44701b127ccba4592f352af6d9fbb0, type: 3}
+      waterChange: -10
+      foodChange: 20
+      healthChange: 0
+    - sprite: {fileID: 2678546524522977710, guid: d9046364d54de45449e5fc5cc2649bb2, type: 3}
+      waterChange: -10
+      foodChange: 20
+      healthChange: 0
+  currentLevel: 0
+  spriteRenderer: {fileID: 0}
