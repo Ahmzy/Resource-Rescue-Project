@@ -6,262 +6,167 @@ using UnityEngine.UI;
 
 public class BuildingSystem : MonoBehaviour
 {
-    [Header("Tilemaps")]
     public Tilemap groundTilemap;
     public Tilemap buildTilemap;
-
-    [Header("Prefabs")]
     public List<GameObject> prefabs = new List<GameObject>();
     public GameObject currentPrefab;
+    
+    [Header("UI")]
+    public Text coinsText;
+    public int maxCoinsPerYear = 100;
+    public int currentCoins;
 
-    [Header("UI Buttons")]
-    public List<Button> buildButtons;
-
-    [Header("Preview Colors")]
-    public Color validColor = new Color(1f, 1f, 1f, 0.5f);
-    public Color invalidColor = new Color(1f, 0.3f, 0.3f, 0.5f);
+    [Header("Stage Backgrounds")]
+    public List<GameObject> stageTilemaps; 
 
     private GameObject previewObject;
+    public Dictionary<GameObject, GameObject> placedBuildings = new Dictionary<GameObject, GameObject>();
 
-    // PREFAB -> PLACED INSTANCE
-    private Dictionary<GameObject, GameObject> placedBuildings =
-        new Dictionary<GameObject, GameObject>();
+    void Start() 
+    { 
+        ResetDailyBudget(); 
+        UpdateStageBackground();
+    }
 
     void Update()
     {
-        if (currentPrefab == null)
-            return;
+        if (coinsText != null) coinsText.text = currentCoins.ToString();
+        if (currentPrefab == null) return;
 
         Vector3 mousePos = Mouse.current.position.ReadValue();
-
-        Vector3 worldPos =
-            Camera.main.ScreenToWorldPoint(mousePos);
-
+        Vector3 worldPos = Camera.main.ScreenToWorldPoint(mousePos);
         worldPos.z = 0;
-
-        Vector3Int origin = GetOrigin(worldPos);
-
-        bool valid = CanPlace(origin);
-
-        ShowPreview(origin, valid);
-
-        if (Mouse.current.leftButton.wasPressedThisFrame && valid)
+        Vector3Int cell = groundTilemap.WorldToCell(worldPos);
+        
+        if (currentCoins < currentPrefab.GetComponent<BuildableObject>().buildData.levels[0].coinCost)
         {
-            Place(origin);
+            if (previewObject != null) previewObject.SetActive(false);
+            return; 
         }
+
+        ShowPreview(cell, IsAreaClear(cell));
+
+        if (Mouse.current.leftButton.wasPressedThisFrame && IsAreaClear(cell))
+        {
+            PlaceBuilding(cell, currentPrefab);
+        }
+
+        if (Mouse.current.rightButton.wasPressedThisFrame) CancelPlacement();
     }
 
-    // ---------------- PLACE ----------------
+    public void SelectPrefab(int index) 
+    { 
+        if (index < 0 || index >= prefabs.Count) return;
+        GameObject selectedPrefab = prefabs[index];
 
-    void Place(Vector3Int origin)
-    {
-        if (currentPrefab == null)
-            return;
-
-        if (!CanPlace(origin))
-            return;
-
-        if (placedBuildings.ContainsKey(currentPrefab))
+        if (placedBuildings.ContainsKey(selectedPrefab))
         {
-            Debug.Log("Already placed.");
+            GameObject instance = placedBuildings[selectedPrefab];
+            BuildableObject bObj = instance.GetComponent<BuildableObject>();
+            
+            // CHECK FOR MAX LEVEL
+            if (bObj.currentLevel >= bObj.buildData.levels.Length - 1)
+            {
+                Debug.Log(selectedPrefab.name + " is already at Max Level.");
+                return; 
+            }
+
+            UpgradeBuilding(instance);
             return;
         }
-
-        Vector3 spawnPos = GetWorldPosition(origin);
-
-        GameObject placed =
-            Instantiate(currentPrefab, spawnPos, Quaternion.identity);
-
-        placedBuildings[currentPrefab] = placed;
-
-        // ---------------- APPLY LEVEL 0 RESOURCES ----------------
-
-        BuildableObject buildable =
-            placed.GetComponent<BuildableObject>();
-
-        if (buildable != null &&
-            buildable.buildData.levels.Length > 0)
-        {
-            BuildLevel level =
-                buildable.buildData.levels[0];
-
-            ResourceManager.AddWaterGlobal(level.waterChange);
-            ResourceManager.AddFoodGlobal(level.foodChange);
-            ResourceManager.AddHealthGlobal(level.healthChange);
-        }
-
-        MarkOccupied(origin);
-
-        // ---------------- AUTO DESELECT ----------------
-
-        currentPrefab = null;
-
-        if (previewObject != null)
-        {
-            Destroy(previewObject);
-            previewObject = null;
-        }
+        currentPrefab = selectedPrefab;
     }
 
-    // ---------------- UI SELECTION ----------------
-
-    public void SelectPrefab(int index)
+    void UpgradeBuilding(GameObject instance)
     {
-        if (index < 0 || index >= prefabs.Count)
-            return;
+        BuildableObject bObj = instance.GetComponent<BuildableObject>();
+        int nextLevel = bObj.currentLevel + 1;
+        int cost = bObj.buildData.levels[nextLevel].coinCost;
 
-        GameObject prefab = prefabs[index];
-
-        // ALREADY PLACED -> UPGRADE
-        if (placedBuildings.ContainsKey(prefab))
+        if (currentCoins >= cost)
         {
-            UpgradeBuilding(prefab);
-            return;
+            currentCoins -= cost;
+            bObj.currentLevel = nextLevel;
+            bObj.spriteRenderer.sprite = bObj.buildData.levels[nextLevel].sprite;
+            ApplyStats(bObj.buildData.levels[nextLevel]);
+            UpdateStageBackground();
+            CancelPlacement();
         }
-
-        currentPrefab = prefab;
-
-        if (previewObject != null)
-        {
-            Destroy(previewObject);
-            previewObject = null;
-        }
+        else StartCoroutine(ShakeBudgetUI());
     }
 
-    // ---------------- UPGRADE ----------------
-
-    void UpgradeBuilding(GameObject prefab)
+    void PlaceBuilding(Vector3Int cell, GameObject prefab)
     {
-        GameObject placed = placedBuildings[prefab];
-
-        BuildableObject buildable =
-            placed.GetComponent<BuildableObject>();
-
-        if (buildable == null)
-            return;
-
-        int nextLevel =
-            buildable.currentLevel + 1;
-
-        if (nextLevel >= buildable.buildData.levels.Length)
-        {
-            Debug.Log("Max level reached.");
-            return;
-        }
-
-        BuildLevel next =
-            buildable.buildData.levels[nextLevel];
-
-        // ---------------- RESOURCE CHECK ----------------
-
-        if (!ResourceManager.CanAfford(
-            next.waterChange,
-            next.foodChange,
-            next.healthChange))
-        {
-            Debug.Log("Not enough resources.");
-            return;
-        }
-
-        buildable.currentLevel = nextLevel;
-
-        // ---------------- APPLY RESOURCES ----------------
-
-        ResourceManager.AddWaterGlobal(next.waterChange);
-        ResourceManager.AddFoodGlobal(next.foodChange);
-        ResourceManager.AddHealthGlobal(next.healthChange);
-
-        // ---------------- UPDATE SPRITE ----------------
-
-        if (buildable.spriteRenderer != null)
-        {
-            buildable.spriteRenderer.sprite = next.sprite;
-        }
-
-        Debug.Log(prefab.name + " upgraded to level " + nextLevel);
+        BuildLevel level = prefab.GetComponent<BuildableObject>().buildData.levels[0];
+        currentCoins -= level.coinCost;
+        GameObject obj = Instantiate(prefab, GetSnapPosition(cell), Quaternion.identity);
+        placedBuildings.Add(prefab, obj);
+        ApplyStats(level);
+        MarkAreaOccupied(cell);
+        UpdateStageBackground();
+        CancelPlacement();
     }
 
-    // ---------------- VALIDATION ----------------
-
-    bool CanPlace(Vector3Int origin)
+    public void UpdateStageBackground()
     {
-        foreach (Vector3Int cell in GetCells(origin))
-        {
-            if (!groundTilemap.HasTile(cell))
-                return false;
+        int totalLevels = 0;
+        foreach (var building in placedBuildings.Values)
+            totalLevels += (building.GetComponent<BuildableObject>().currentLevel + 1);
 
-            if (buildTilemap.HasTile(cell))
-                return false;
+        int stageIndex = totalLevels / 6;
+        stageIndex = Mathf.Clamp(stageIndex, 0, stageTilemaps.Count - 1);
+
+        for (int i = 0; i < stageTilemaps.Count; i++)
+            stageTilemaps[i].SetActive(i == stageIndex);
+    }
+
+    void ApplyStats(BuildLevel level)
+    {
+        ResourceManager.AddWaterGlobal(Mathf.RoundToInt(level.waterChange));
+        ResourceManager.AddFoodGlobal(Mathf.RoundToInt(level.foodChange));
+        ResourceManager.AddHealthGlobal(Mathf.RoundToInt(level.healthChange));
+    }
+
+    public void ResetDailyBudget() { currentCoins = maxCoinsPerYear; CancelPlacement(); }
+    public void CancelPlacement() { if (previewObject != null) Destroy(previewObject); currentPrefab = null; }
+    
+    private System.Collections.IEnumerator ShakeBudgetUI()
+    {
+        Vector3 originalPos = coinsText.transform.localPosition;
+        for (int i = 0; i < 5; i++) {
+            coinsText.transform.localPosition = originalPos + (Vector3)Random.insideUnitCircle * 5f;
+            yield return new WaitForSeconds(0.05f);
         }
+        coinsText.transform.localPosition = originalPos;
+    }
 
+    void ShowPreview(Vector3Int origin, bool valid) {
+        if (previewObject == null) previewObject = Instantiate(currentPrefab);
+        previewObject.SetActive(true);
+        previewObject.transform.position = GetSnapPosition(origin);
+        foreach (var sr in previewObject.GetComponentsInChildren<SpriteRenderer>()) 
+            sr.color = valid ? new Color(0.5f, 1f, 0.5f, 0.6f) : new Color(1f, 0.2f, 0.2f, 0.6f);
+    }
+
+    Vector3 GetSnapPosition(Vector3Int cell) {
+        Vector3 cellCenter = groundTilemap.GetCellCenterWorld(cell);
+        return cellCenter + new Vector3(groundTilemap.cellSize.x / 2f, groundTilemap.cellSize.y / 2f, 0);
+    }
+
+    bool IsAreaClear(Vector3Int origin) {
+        foreach (var cell in GetCells(origin)) if (buildTilemap.HasTile(cell) || !groundTilemap.HasTile(cell)) return false;
         return true;
     }
 
-    // ---------------- OCCUPY ----------------
-
-    void MarkOccupied(Vector3Int origin)
-    {
-        foreach (Vector3Int cell in GetCells(origin))
-        {
-            Tile blocker =
-                ScriptableObject.CreateInstance<Tile>();
-
-            blocker.color =
-                new Color(0, 0, 0, 0);
-
+    void MarkAreaOccupied(Vector3Int origin) {
+        foreach (var cell in GetCells(origin)) {
+            Tile blocker = ScriptableObject.CreateInstance<Tile>();
+            blocker.color = Color.clear;
             buildTilemap.SetTile(cell, blocker);
         }
     }
 
-    // ---------------- PREVIEW ----------------
-
-    void ShowPreview(Vector3Int origin, bool valid)
-    {
-        Vector3 pos = GetWorldPosition(origin);
-
-        if (previewObject == null)
-        {
-            previewObject = Instantiate(currentPrefab);
-
-            previewObject.name = "Preview";
-        }
-
-        previewObject.transform.position = pos;
-
-        foreach (var sr in previewObject.GetComponentsInChildren<SpriteRenderer>())
-        {
-            sr.color =
-                valid ? validColor : invalidColor;
-        }
-    }
-
-    // ---------------- GRID ----------------
-
-    Vector3Int GetOrigin(Vector3 worldPos)
-    {
-        return groundTilemap.WorldToCell(worldPos);
-    }
-
-    Vector3Int[] GetCells(Vector3Int origin)
-    {
-        return new Vector3Int[]
-        {
-            origin,
-            origin + Vector3Int.right,
-            origin + Vector3Int.up,
-            origin + Vector3Int.right + Vector3Int.up
-        };
-    }
-
-    Vector3 GetWorldPosition(Vector3Int origin)
-    {
-        Vector3 a =
-            groundTilemap.GetCellCenterWorld(origin);
-
-        Vector3 b =
-            groundTilemap.GetCellCenterWorld(
-                origin + new Vector3Int(1, 1, 0));
-
-        return (a + b) * 0.5f;
+    Vector3Int[] GetCells(Vector3Int origin) {
+        return new Vector3Int[] { origin, origin + Vector3Int.right, origin + Vector3Int.up, origin + Vector3Int.right + Vector3Int.up };
     }
 }

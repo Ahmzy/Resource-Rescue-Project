@@ -9,17 +9,19 @@ public class ResourceManager : MonoBehaviour
     public float water = 100f;
     public float food = 100f;
     public float health = 100f;
-
-    [Header("Population")]
-    [SerializeField] private float population = 0f;
+    public float population = 0f;
 
     [Header("UI Sliders")]
     public Slider waterSlider;
     public Slider foodSlider;
     public Slider healthSlider;
 
+    public Text waterText;
+    public Text foodText;
+    public Text healthText;
+
     [Header("Population Text")]
-    public Text populationText;
+    public Text populationText; 
 
     void Awake()
     {
@@ -41,20 +43,20 @@ public class ResourceManager : MonoBehaviour
 
     // ---------------- UI ----------------
 
-    void SyncUI()
-    {
-        if (waterSlider != null)
-            waterSlider.value = water;
+void SyncUI()
+{
+    if (waterSlider != null) waterSlider.value = water;
+    waterText.text = Mathf.RoundToInt(water).ToString();
 
-        if (foodSlider != null)
-            foodSlider.value = food;
+    if (foodSlider != null) foodSlider.value = food;
+    foodText.text = Mathf.RoundToInt(food).ToString();
 
-        if (healthSlider != null)
-            healthSlider.value = health;
+    if (healthSlider != null) healthSlider.value = health;
+    healthText.text = Mathf.RoundToInt(health).ToString();
 
-        if (populationText != null)
-            populationText.text = Mathf.FloorToInt(population).ToString();
-    }
+    if (populationText != null)
+        populationText.text = Mathf.RoundToInt(population).ToString();
+}
 
     // ---------------- GLOBAL RESOURCE CHANGES ----------------
 
