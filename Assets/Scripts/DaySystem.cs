@@ -4,91 +4,141 @@ using UnityEngine.UI;
 public class DaySystem : MonoBehaviour
 {
     [Header("Calendar")]
-    public int currentYear = 1;
-    public Text yearText; 
+    public int currentYear   = 1;
+    public int maxYears      = 10;
+    public int winPopulation = 50;
+    public Text yearText;
     [HideInInspector] public bool isGameOver = false;
 
-    [Header("Population Settings (Integers)")]
-    public int birthRatePercent = 20;
-    public int deathRatePercent = 15;
-    public int minDeathRatePercent = 2;
-    public int minDeathCount = 3; 
+    [Header("Annual Resource Decay")]
+    public int waterDecayPerYear  = 8;
+    public int foodDecayPerYear   = 10;
+    public int healthDecayPerYear = 5;
+
+    [Header("Population Formula")]
+    public int baseDeathsPerYear        = 4;
+    public int deathPer10WaterBelow50   = 3;
+    public int deathPer10FoodBelow50    = 4;
+    public int deathPer10HealthBelow50  = 2;
+    public int birthRatePercent         = 18;
 
     [Header("UI Reference")]
     public DayInfoMenu infoMenu;
     public Button nextYearButton;
 
-    void Start() { if (yearText != null) yearText.text = currentYear.ToString(); }
+    void Start()
+    {
+        if (yearText != null) yearText.text = currentYear.ToString();
+    }
 
     public void NextDay()
     {
         if (isGameOver) return;
 
         ResourceManager rm = ResourceManager.Instance;
+
+        // -------- 1. GRANT COINS (carry-over budget) --------
+        BuildingSystem bs = FindObjectOfType<BuildingSystem>();
+        if (bs != null) bs.GrantYearlyCoins();
+
+        // -------- 2. RESOURCE DECAY --------
+        rm.water  = Mathf.Clamp(rm.water  - waterDecayPerYear,  0f, 100f);
+        rm.food   = Mathf.Clamp(rm.food   - foodDecayPerYear,   0f, 100f);
+        rm.health = Mathf.Clamp(rm.health - healthDecayPerYear, 0f, 100f);
+
+        // -------- 3. DROUGHT EVENT (Year 4) --------
+        string eventMessage = "";
+        if (currentYear == 4)
+        {
+            rm.water = Mathf.Clamp(rm.water - 40f, 0f, 100f);
+            eventMessage = "DROUGHT!\nA long stretch of scorching heat has cracked the earth dry. " +
+                           "The elders say they have never seen the sun burn so mercilessly for so many weeks. " +
+                           "Water supplies across the colony have taken a serious hit.\n\n";
+        }
+
+        // -------- 4. POPULATION MATHS --------
         int oldPop = Mathf.RoundToInt(ResourceManager.GetPopulation());
 
-        int waterDrain = (oldPop * 9) / 100;
-        int foodDrain = (oldPop * 11) / 100;
+        int waterShortfall  = Mathf.Max(0, 50 - Mathf.RoundToInt(rm.water));
+        int foodShortfall   = Mathf.Max(0, 50 - Mathf.RoundToInt(rm.food));
+        int healthShortfall = Mathf.Max(0, 50 - Mathf.RoundToInt(rm.health));
 
-        rm.water = Mathf.Clamp(Mathf.RoundToInt(rm.water) - waterDrain, 0, 100);
-        rm.food = Mathf.Clamp(Mathf.RoundToInt(rm.food) - foodDrain, 0, 100);
+        int extraDeaths = (waterShortfall  / 10) * deathPer10WaterBelow50
+                        + (foodShortfall   / 10) * deathPer10FoodBelow50
+                        + (healthShortfall / 10) * deathPer10HealthBelow50;
 
-        int healthPenalty = 100 - Mathf.RoundToInt(rm.health);
-        int variableDeaths = (oldPop * deathRatePercent * healthPenalty) / 10000;
-        int minPercentDeaths = (oldPop * minDeathRatePercent) / 100;
-        int totalDeaths = Mathf.Max(variableDeaths, minPercentDeaths) + minDeathCount;
+        int totalDeaths = baseDeathsPerYear + extraDeaths;
 
-        int birthFactor = (Mathf.RoundToInt(rm.water) + Mathf.RoundToInt(rm.food)) / 2;
-        int birthCount = (oldPop * birthRatePercent * birthFactor) / 10000;
+        int birthCount = 0;
+        if (rm.water >= 30f && rm.food >= 30f)
+        {
+            int avgWaterFood = (Mathf.RoundToInt(rm.water) + Mathf.RoundToInt(rm.food)) / 2;
+            birthCount = (oldPop * birthRatePercent * avgWaterFood) / 10000;
+        }
 
-        int newPop = (oldPop + birthCount) - totalDeaths;
-        if (newPop < 0) newPop = 0;
+        int newPop = Mathf.Max(0, (oldPop + birthCount) - totalDeaths);
         rm.SetPopulation(newPop);
+
+        // -------- 5. BUILD REPORT --------
+        int popDiff = newPop - oldPop;
+        string popLine = popDiff > 0  ? "Population Gained:" + popDiff + "  Population now:" + newPop
+                       : popDiff < 0  ? "Population: "  + popDiff + "  Population now:" + newPop
+                                      : "Population: no change";
 
         string message = "";
 
+        // -------- 6. WIN / LOSE / CONTINUE --------
         if (newPop <= 0)
         {
             isGameOver = true;
             if (nextYearButton != null) nextYearButton.interactable = false;
-            message = "DEFEAT: The colony has been lost.";
+            message = eventMessage + "DEFEAT\nThe population has been lost. Press Continue to restart.\n\n" + popLine;
+        }
+        else if (currentYear >= maxYears)
+        {
+            isGameOver = true;
+            if (nextYearButton != null) nextYearButton.interactable = false;
+
+            if (newPop >= winPopulation)
+                message = eventMessage + "VICTORY!\nThe population survived " + maxYears + " years!\n\n"
+                        + popLine + "\n\nThe population thrives with " + newPop + " citizens!";
+            else
+                message = eventMessage + "DEFEAT\nThe population survived but did not prosper.\n\n"
+                        + popLine + "\n\nYou needed " + winPopulation
+                        + " citizens but ended with only " + newPop + ".";
         }
         else
         {
-            int diff = newPop - oldPop;
+            message = eventMessage + popLine + "\n\n";
 
-            // ---------------- POPULATION CHANGE LINE ----------------
-
-            if (diff > 0)
-                message += "Population: +" + diff + " (now " + newPop + ")\n";
-            else if (diff < 0)
-                message += "Population: " + diff + " (now " + newPop + ")\n";
-            else
-                message += "Population: no change (" + newPop + ")\n";
-
-            // ---------------- MOOD LINE ----------------
-
-            if (diff >= 0)
+            if (popDiff >= 0)
             {
-                message += "The people are happy.";
+                message += "The people are content.";
             }
             else
             {
-                if (rm.water < 30)      message += "The population is unhappy with their water conditions.";
-                else if (rm.food < 30)  message += "The population is unhappy with their food conditions.";
-                else                    message += "The population is unhappy with their health conditions.";
+                if (rm.water < 50f && rm.water <= rm.food && rm.water <= rm.health)
+                    message += "The people are struggling. Something about thirst or something.";
+                else if (rm.food < 50f && rm.food <= rm.water && rm.food <= rm.health)
+                    message += "The people are struggling. I think they mentioned food?";
+                else if (rm.health < 50f)
+                    message += "The people are struggling. Diseases everywhere!";
+                else
+                    message += "The population is declining.";
             }
+
+            if (newPop < 10)
+                message += "\n\nWarning: population is critically low!";
+
+            int yearsLeft = maxYears - currentYear;
+            message += "\n\n" + yearsLeft + " year" + (yearsLeft == 1 ? "" : "s") + " remaining.";
         }
 
         if (infoMenu != null) infoMenu.ShowReport(currentYear, message);
+
         currentYear++;
         if (yearText != null) yearText.text = currentYear.ToString();
-        
-        BuildingSystem bs = FindObjectOfType<BuildingSystem>();
-        if (bs != null)
-        {
-            bs.ResetDailyBudget();
-            bs.UpdateStageBackground();
-        }
+
+        if (bs != null) bs.UpdateStageBackground();
     }
 }
