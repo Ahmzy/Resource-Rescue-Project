@@ -109,21 +109,24 @@ MonoBehaviour:
     levels:
     - sprite: {fileID: 2955286255927101427, guid: 9d6647d7da2e59a418888c67b2a6ef0c, type: 3}
       levelName: Well Lv1
-      description: 'Blah Blah Blah '
+      description: Water is an important resource as it is needed for humans to stay
+        hydrated.
       waterChange: 58
       foodChange: 0
       healthChange: 0
       coinCost: 25
     - sprite: {fileID: 21300000, guid: 5236ffd805fb346468baa361ed2a34bf, type: 3}
       levelName: Well Lv2
-      description: 'Blah Blah Blah '
+      description: Water is an important resource as it is needed for humans to stay
+        hydrated.
       waterChange: 15
       foodChange: 0
       healthChange: 0
       coinCost: 50
     - sprite: {fileID: 21300000, guid: ee59d5119fa4da0439bad1005561c2f0, type: 3}
       levelName: Well Lv3
-      description: 'Blah Blah Blah '
+      description: Water is an important resource as it is needed for humans to stay
+        hydrated.
       waterChange: 45
       foodChange: 0
       healthChange: 0

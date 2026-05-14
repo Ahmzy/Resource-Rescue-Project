@@ -3174,7 +3174,7 @@ MonoBehaviour:
   isGameOver: 0
   waterDecayPerYear: 2
   foodDecayPerYear: 2
-  healthDecayPerYear: 3
+  healthDecayPerYear: 5
   baseDeathsPerYear: 3
   deathPer10WaterBelow50: 1
   deathPer10FoodBelow50: 1
@@ -3786,10 +3786,10 @@ MonoBehaviour:
       m_Calls: []
   m_FontData:
     m_Font: {fileID: 12800000, guid: 652f7165b7c30ab46af6c4aad90a639b, type: 2}
-    m_FontSize: 36
+    m_FontSize: 30
     m_FontStyle: 0
     m_BestFit: 0
-    m_MinSize: 3
+    m_MinSize: 2
     m_MaxSize: 64
     m_Alignment: 0
     m_AlignByGeometry: 0

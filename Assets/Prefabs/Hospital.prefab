@@ -109,21 +109,24 @@ MonoBehaviour:
     levels:
     - sprite: {fileID: 21300000, guid: 9240c0d9b66ee0a49b64703f27c5fc8b, type: 3}
       levelName: Hospital Lv1
-      description: 'Blah Blah Blah '
+      description: Hospitals are an important resource as they provide medical care
+        needed for humans to recover from illness and stay healthy.
       waterChange: 0
       foodChange: 0
       healthChange: 48
       coinCost: 25
     - sprite: {fileID: 21300000, guid: c0f5257d7854da641855db20b2916e28, type: 3}
       levelName: Hospital Lv1
-      description: 'Blah Blah Blah '
+      description: Hospitals are an important resource as they provide medical care
+        needed for humans to recover from illness and stay healthy.
       waterChange: 0
       foodChange: 0
       healthChange: 15
       coinCost: 50
     - sprite: {fileID: 21300000, guid: 76bdcda2c4e84cd4f8f1b1bdad2112be, type: 3}
       levelName: Hospital Lv1
-      description: 'Blah Blah Blah '
+      description: Hospitals are an important resource as they provide medical care
+        needed for humans to recover from illness and stay healthy.
       waterChange: 0
       foodChange: 0
       healthChange: 15
